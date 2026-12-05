@@ -42,7 +42,7 @@ def sign_user_id(user_id: str | int, secret_key: str | None = None) -> str:
     """
     try:
         text = _clean_user_id(user_id)
-        key = _secret_key(secret_key)
+        key = _secret_key(secret_key, "sign_user_id")
     except (TypeError, ValueError) as error:
         # A traceback keeps the local variables of its frames, and some error reports show them.
         # So the error leaves from this frame alone, after the key has left it.
@@ -83,12 +83,12 @@ def _utf16_length(text: str) -> int:
 
 
 # The messages never include the value: it is a secret.
-def _secret_key(secret_key: object) -> bytes:
+def _secret_key(secret_key: object, caller: str) -> bytes:
     if secret_key is None:
         secret_key = os.environ.get("OTTERTRAIL_SECRET_KEY")
     if secret_key is None or secret_key == "":
         raise ValueError(
-            "Ottertrail: no secret key. Pass it to sign_user_id(), or set OTTERTRAIL_SECRET_KEY."
+            f"Ottertrail: no secret key. Pass it to {caller}(), or set OTTERTRAIL_SECRET_KEY."
         )
     if not isinstance(secret_key, str):
         raise TypeError("Ottertrail: the secret key must be a string.")

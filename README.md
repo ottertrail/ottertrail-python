@@ -2,7 +2,10 @@
 
 The Python SDK for [Ottertrail](https://ottertrail.dev), web analytics and error tracking.
 
-Version 0.1 has one function, `sign_user_id()`. It signs the ID of a signed-in user on your server, so that Ottertrail can trust that the ID came from you.
+It has two functions:
+
+- `sign_user_id()` signs the ID of a signed-in user on your server, so that Ottertrail can trust that the ID came from you.
+- `track()` sends events of signed-in users from your server, such as a payment or a cancelled subscription.
 
 ## Install
 
@@ -108,6 +111,97 @@ It raises a `ValueError` when:
 - there is no secret key, or it is not `sk_` followed by 64 lower-case hex characters.
 
 The error never contains the secret key: not in its message, and not in the local variables of the SDK's code in its traceback, which some error reports show.
+
+## Send events from your server
+
+`track()` sends events of your signed-in users from your server. Use it for what happens on the server, such as a payment, or for what a page cannot be trusted to send.
+
+Set `OTTERTRAIL_SECRET_KEY` as in the Quick start, and `OTTERTRAIL_HOST` to your instance's address:
+
+```sh
+export OTTERTRAIL_HOST=https://your-instance.ottertrail.app
+export OTTERTRAIL_SECRET_KEY=sk_...
+```
+
+Then send an event:
+
+```python
+from ottertrail import Event, track
+
+result = track(
+    Event("subscription_started", user.id, properties={"plan": "team"}, path="/checkout"),
+    release="api@2.3.0",
+)
+print(result.stored)  # 1
+```
+
+The events show in Users and on each user's page, in Retention, and in Custom events. They do not show in Web analytics, Funnels, or Experiments, because they have no visitor or visit.
+
+### `Event(name, user_id, *, properties=None, path=None, occurred_at=None, id=None)`
+
+- `name`: the event's name, 1 to 200 characters, without control characters. The tracker's names cannot be sent: `pageview`, `engagement`, `experiment`, `error`, `outbound_link`, `file_download`, `not_found`, and `vitals`.
+- `user_id`: the user's ID, a string or an integer, with the same rules as for `sign_user_id()`. It is trimmed the same way. It needs no signature.
+- `properties`: a dict of at most 30 properties. Each name has 1 to 100 characters. Each value is a string of at most 500 characters, a finite number, a boolean, or `None`. All of them together are at most 8 KB as JSON.
+- `path`: the page that the event belongs to, such as `/checkout`. It starts with one `/` and has at most 2,048 characters. The instance keeps only the path, without a query or a fragment.
+- `occurred_at`: when the event happened, as a `datetime` with a time zone, or as an integer of milliseconds since 1970. The default is now. The instance does not store events more than 24 hours old, and refuses events more than 5 minutes in the future.
+- `id`: a UUID, as a string or a `uuid.UUID`. The default is a new random UUID. The instance stores an event with the same ID only once. Set it yourself if you send the same event again in a new call.
+
+### `track(events, *, host=None, secret_key=None, environment=None, release=None, timeout=10)`
+
+Sends the events in one request, waits for the answer, and returns a `TrackResult`:
+
+- `stored`: the events that the instance stored, or had stored already.
+- `too_old`: the events more than 24 hours old, which it did not store.
+- `ignored`: the events that the instance's plan did not let it store, for example above the plan's limit.
+
+The arguments:
+
+- `events`: one `Event`, or a list of 1 to 50.
+- `host`: the instance's address, such as `https://your-instance.ottertrail.app`, with no path. If you leave it out, the function reads `OTTERTRAIL_HOST`. Use `https://`. `http://` works only for `localhost`, `127.0.0.1`, and `[::1]`.
+- `secret_key`: the project's secret key. If you leave it out, the function reads `OTTERTRAIL_SECRET_KEY`.
+- `environment`: such as `staging`. It has 1 to 64 letters, digits, dots, underscores, or hyphens, and starts with a letter or a digit. If you leave it out, the events are in `production`.
+- `release`: such as `api@2.3.0`. It has 1 to 200 characters, without spaces or control characters.
+- `timeout`: how long each try waits for the instance, in seconds.
+
+`track()` is synchronous. It blocks until the instance answers, for up to 3 tries.
+
+### Retries
+
+If the instance cannot be reached, does not answer in time, or answers 429 or 503, `track()` sends the same request again, up to 2 more times. The events keep their IDs, so the instance stores each event once. Before each new try, it waits as long as the instance's `Retry-After` header says, at most 30 seconds. Without the header, it waits 1 second, then 2 seconds.
+
+### Errors
+
+`track()` checks every argument before it sends anything. If an argument is wrong, it raises a `TypeError` or a `ValueError`, and sends nothing. The message starts with `Ottertrail: `.
+
+If the instance refuses the events, or cannot be reached after 3 tries, `track()` raises an `OttertrailError`. It has these attributes:
+
+- `status`: the HTTP status, such as `401`, or `None` when there was no answer.
+- `code`: the instance's error code, such as `unknown_key`, or `None`.
+- `message`: the instance's message, or `None`.
+
+The codes are:
+
+| Status | Code          | Meaning                                                   |
+| ------ | ------------- | --------------------------------------------------------- |
+| 400    | `bad_request` | The request is not valid.                                 |
+| 400    | `bad_event`   | An event is not valid, for example too far in the future. |
+| 401    | `bad_key`     | The secret key is missing or has the wrong form.          |
+| 401    | `unknown_key` | No project has this secret key.                           |
+| 403    | `refused`     | The instance cannot save the events.                      |
+| 413    |               | The request is larger than 64 KB. Send fewer events.      |
+| 429    | `too_many`    | Too many events. `track()` tried again 2 times.           |
+| 503    | `unavailable` | The instance could not save them. `track()` tried again.  |
+
+```python
+from ottertrail import Event, OttertrailError, track
+
+try:
+    track(Event("invoice_paid", user.id))
+except OttertrailError as error:
+    log.warning("Ottertrail did not take the event: %s", error)
+```
+
+The errors never contain the secret key, in the same way as for `sign_user_id()`.
 
 ## Python versions
 
