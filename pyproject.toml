@@ -1,0 +1,61 @@
+[project]
+name = "ottertrail"
+version = "0.1.0"
+description = "Python SDK for Ottertrail: sign user IDs on your server."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "The Ottertrail authors" }]
+requires-python = ">=3.11"
+dependencies = []
+keywords = ["analytics", "error-tracking", "hmac", "identify", "ottertrail", "web-analytics"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: Internet :: WWW/HTTP",
+    "Topic :: Security :: Cryptography",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://ottertrail.dev"
+Source = "https://github.com/ottertrail/ottertrail-python"
+Issues = "https://github.com/ottertrail/ottertrail-python/issues"
+Releases = "https://github.com/ottertrail/ottertrail-python/releases"
+
+[dependency-groups]
+dev = ["mypy==2.4.1", "pytest==9.2.0", "ruff==0.17.6"]
+
+[build-system]
+requires = ["uv_build==0.13.12"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "S", "C4", "SIM", "RUF", "PT"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests use assert, and a key made for tests only.
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest]
+minversion = "9.0"
+testpaths = ["tests"]
+addopts = ["--strict-markers", "--strict-config"]
+xfail_strict = true
+filterwarnings = ["error"]
