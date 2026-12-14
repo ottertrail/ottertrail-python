@@ -15,6 +15,20 @@ uv build                    # build dist/
 
 To use another Python version, add `--python`, for example `uv run --python 3.11 pytest`. CI tests every supported version.
 
+## The API client
+
+The methods of `Ottertrail` are generated. `scripts/generate_api.py` reads `tests/openapi.json`, the API's OpenAPI file, and writes `src/ottertrail/_api.py`. Do not edit `_api.py` by hand. The code that sends requests is in `src/ottertrail/_client.py`.
+
+To follow a newer version of the API, copy its OpenAPI file, then make the methods again:
+
+```sh
+curl -fsSL https://ottertrail.dev/openapi.json -o tests/openapi.json
+uv run python scripts/generate_api.py
+uv run pytest
+```
+
+`tests/test_api_contract.py` fails when `_api.py` does not match `tests/openapi.json`, when an operation has no method, or when a method sends the wrong HTTP method or path.
+
 ## Commits
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), for example `feat: add track()` or `fix: trim tabs in user IDs`.

@@ -129,6 +129,10 @@ class OttertrailError(Exception):
         self.message = message
 
 
+class OttertrailConnectionError(OttertrailError):
+    """The instance could not be reached, or did not answer in time. ``status`` is None."""
+
+
 def track(
     events: Event | Sequence[Event],
     *,
@@ -360,12 +364,12 @@ def _timeout(value: object) -> float:
     return float(value)
 
 
-def _origin(host: object) -> str:
+def _origin(host: object, caller: str = "track()") -> str:
     if host is None:
         host = os.environ.get("OTTERTRAIL_HOST")
     if host is None or host == "":
         raise ValueError(
-            "Ottertrail: no host. Pass it to track(), or set OTTERTRAIL_HOST"
+            f"Ottertrail: no host. Pass it to {caller}, or set OTTERTRAIL_HOST"
             " to the instance's address, such as https://name.ottertrail.app."
         )
     if not isinstance(host, str):
@@ -450,7 +454,9 @@ def _send(url: str, body: bytes, key: str, timeout: float) -> TrackResult:
                 raise failure from None
         except (OSError, http.client.HTTPException) as error:
             reason = error.reason if isinstance(error, urllib.error.URLError) else error
-            failure = OttertrailError(f"Ottertrail: could not reach the instance: {reason}")
+            failure = OttertrailConnectionError(
+                f"Ottertrail: could not reach the instance: {reason}"
+            )
         if attempt + 1 < _ATTEMPTS:
             _sleep(_wait(retry_after, attempt))
     raise failure

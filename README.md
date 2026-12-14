@@ -2,10 +2,11 @@
 
 The Python SDK for [Ottertrail](https://ottertrail.dev), web analytics and error tracking.
 
-It has two functions:
+It has these parts:
 
 - `sign_user_id()` signs the ID of a signed-in user on your server, so that Ottertrail can trust that the ID came from you.
 - `track()` sends events of signed-in users from your server, such as a payment or a cancelled subscription.
+- `Ottertrail` is a client of your instance's API. It reads reports and changes settings with an API key.
 
 ## Install
 
@@ -179,6 +180,8 @@ If the instance refuses the events, or cannot be reached after 3 tries, `track()
 - `code`: the instance's error code, such as `unknown_key`, or `None`.
 - `message`: the instance's message, or `None`.
 
+When the instance cannot be reached, the error is an `OttertrailConnectionError`. It is a subclass of `OttertrailError`.
+
 The codes are:
 
 | Status | Code          | Meaning                                                   |
@@ -202,6 +205,84 @@ except OttertrailError as error:
 ```
 
 The errors never contain the secret key, in the same way as for `sign_user_id()`.
+
+## Use the API
+
+The `Ottertrail` class sends requests to your instance's API at `/api/v1`. It has one method for each route of the [API reference](https://ottertrail.dev/docs/api).
+
+1. In Ottertrail, open the account's menu at the bottom of the rail, then **API keys**. Press **Create key**.
+2. Choose **Read only** or **Read and write**, then press **Create key**. Copy the key. Ottertrail shows it only once.
+3. Set `OTTERTRAIL_API_KEY` to the key, and `OTTERTRAIL_HOST` to your instance's address:
+
+   ```sh
+   export OTTERTRAIL_HOST=https://your-instance.ottertrail.app
+   export OTTERTRAIL_API_KEY=otk_...
+   ```
+
+4. List the projects, then read Web analytics of one project for the last 30 days:
+
+   ```python
+   from ottertrail import Ottertrail
+
+   # Reads OTTERTRAIL_HOST and OTTERTRAIL_API_KEY.
+   client = Ottertrail()
+
+   projects = client.list_projects()["projects"]
+   report = client.web_analytics(projects[0]["id"], {"period": "30d", "country": ["MY", "SG"]})
+   print(report["current"]["visitors"])
+   ```
+
+### `Ottertrail(*, host=None, api_key=None, timeout=10)`
+
+- `host`: the instance's address, with the same rules as for `track()`. If you leave it out, the client reads `OTTERTRAIL_HOST`.
+- `api_key`: an API key, `otk_` followed by 64 lower-case hex characters. If you leave it out, the client reads `OTTERTRAIL_API_KEY`.
+- `timeout`: how long each try waits for the instance, in seconds.
+
+The client checks the host and the form of the key when you make it. A wrong value raises a `TypeError` or a `ValueError`. The client does not send a request until you call a method.
+
+### Methods
+
+Each method has the name of its route's `operationId` in the reference, such as `list_projects()`, `web_analytics()`, and `update_check()`. Each method's docstring has the link to its page.
+
+- The IDs in the route's path come first, in their order, as strings. For example, `client.error(project_id, fingerprint)`.
+- A route that reads takes its query parameters as one optional dict, `params`. A list sends the parameter once for each value, as filters take them. A `None` value leaves the parameter out.
+- A route that changes data takes its JSON body as one dict, `body`. It needs a key with **Read and write**.
+
+Each method waits for the answer and returns it as a dict of the decoded JSON. A later version of the API can add fields to an answer. The client keeps them in the dict, so read only the fields that you need.
+
+A key never deletes data. The client has only methods that read and change data.
+
+### Errors and retries
+
+If the instance refuses the request, the method raises an `OttertrailError`, with `status`, `code`, and `message`, as for `track()`. For example, a key with **Read only** gets 403 `read_only` on a route that changes data. The page of [API keys](https://ottertrail.dev/docs/instance/api-keys) lists the codes.
+
+If the instance cannot be reached, or does not answer in time, the method raises an `OttertrailConnectionError`. It is a subclass of `OttertrailError`, with `status` set to `None`.
+
+A method sends a request up to 3 times:
+
+- A request that reads, or a `PATCH` or `PUT` request, goes again after a network failure, a timeout, 429, 502, 503, or 504.
+- A `POST` request goes again only after 429. The instance sends 429 before it does any work.
+
+Before each new try, the client waits as long as `Retry-After` says, at most 30 seconds. Without the header, it waits 1 second, then 2 seconds.
+
+The client does not follow redirects, because a redirect could send the key to another address. After you move the instance to a domain of your own, use that domain as the host. The error of a redirect names the new address.
+
+The errors never contain the API key. `repr()` of the client shows only the host.
+
+```python
+from ottertrail import Ottertrail, OttertrailError
+
+try:
+    client.rename_project(project_id, {"name": "Shop"})
+except OttertrailError as error:
+    log.warning("Ottertrail refused the change: %s", error)
+```
+
+### Limits
+
+- The answers are dicts of plain JSON values. The SDK does not have typed classes for them yet. They come in a later version.
+- The client is synchronous. It blocks until the instance answers.
+- All of a person's keys share 100 requests an hour on Hobby, and 300 on other plans. Above that, the instance answers 429.
 
 ## Python versions
 
